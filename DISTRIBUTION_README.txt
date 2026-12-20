@@ -15,6 +15,11 @@ One setup file installs the correct native executable:
 The application uses Windows system APIs and does not require Python, Qt,
 .NET, a browser runtime or a separately installed application runtime.
 
+The default taskbar display uses per-pixel transparency: only the upload and
+download text is drawn, with no solid background panel, border or shadow.
+Users can choose custom upload/download text colors and font size, adjust
+opacity, or switch back to the optional dark/light background styles.
+
 INSTALLER EXPERIENCE
 --------------------
 NetSpeedMonitor_Setup.exe is an Inno Setup installer. It provides:
