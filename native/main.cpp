@@ -22,6 +22,7 @@
 #pragma comment(lib, "advapi32.lib")
 
 namespace {
+constexpr int kAppIconId = 101;
 constexpr wchar_t kClassName[] = L"NetSpeedMonitorNativeWindow";
 constexpr wchar_t kAppName[] = L"NetSpeed Monitor";
 constexpr UINT kTrayMessage = WM_APP + 10;
@@ -396,6 +397,7 @@ void ShowSettings(HWND owner) {
     wc.hInstance = GetModuleHandleW(nullptr);
     wc.lpszClassName = L"NetSpeedMonitorSettingsWindow";
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hIcon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(kAppIconId));
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
     RegisterClassW(&wc);
 
@@ -422,7 +424,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         g.tray.uID = 1;
         g.tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         g.tray.uCallbackMessage = kTrayMessage;
-        g.tray.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+        g.tray.hIcon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(kAppIconId));
         StringCchCopyW(g.tray.szTip, ARRAYSIZE(g.tray.szTip), L"NetSpeed Monitor");
         Shell_NotifyIconW(NIM_ADD, &g.tray);
         SetTimer(hwnd, kTimerId, g.settings.refreshMs, nullptr);
@@ -493,6 +495,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     wc.hInstance = instance;
     wc.lpszClassName = kClassName;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(kAppIconId));
     wc.hbrBackground = nullptr;
     wc.style = CS_DBLCLKS;
     RegisterClassW(&wc);
