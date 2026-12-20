@@ -34,7 +34,7 @@ jobs:
           if not exist dist\native-${{ matrix.arch }} mkdir dist\native-${{ matrix.arch }}
           rc /nologo /fo dist\native-${{ matrix.arch }}\NetSpeedMonitor.res native\NetSpeedMonitor.rc
           if errorlevel 1 exit /b 1
-          cl /nologo /std:c++17 /O1 /GL /MT /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /Fe:dist\native-${{ matrix.arch }}\NetSpeedMonitor.exe native\main.cpp dist\native-${{ matrix.arch }}\NetSpeedMonitor.res /link /LTCG /OPT:REF /OPT:ICF /SUBSYSTEM:WINDOWS iphlpapi.lib comctl32.lib shell32.lib advapi32.lib user32.lib gdi32.lib
+          cl /nologo /std:c++17 /O1 /GL /MT /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /Fe:dist\native-${{ matrix.arch }}\NetSpeedMonitor.exe native\main.cpp dist\native-${{ matrix.arch }}\NetSpeedMonitor.res /link /LTCG /OPT:REF /OPT:ICF /SUBSYSTEM:WINDOWS iphlpapi.lib comctl32.lib comdlg32.lib shell32.lib advapi32.lib user32.lib gdi32.lib
       - uses: actions/upload-artifact@v4
         with:
           name: native-${{ matrix.arch }}
