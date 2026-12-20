@@ -209,7 +209,8 @@ void PositionOverlay(HWND hwnd) {
     if (task && taskbar.bottom - taskbar.top <= 100 &&
         taskbar.right - taskbar.left > taskbar.bottom - taskbar.top) {
         x = taskbar.right - width - 300;
-        y = taskbar.top + std::max(0, ((taskbar.bottom - taskbar.top) - height) / 2);
+        const int taskbarHeight = static_cast<int>(taskbar.bottom - taskbar.top);
+        y = static_cast<int>(taskbar.top) + std::max(0, (taskbarHeight - height) / 2);
     } else if (task) {
         x = taskbar.left + ((taskbar.right - taskbar.left) - width) / 2;
         y = taskbar.top + 70;
