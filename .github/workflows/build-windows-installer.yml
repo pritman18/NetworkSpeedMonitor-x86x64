@@ -1,0 +1,81 @@
+name: Build Windows x86 and x64 Installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: "x64"
+      - name: Install x64 dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+      - name: Build x64 application
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name NetSpeedMonitor --collect-all PySide6 --collect-all shiboken6 --hidden-import psutil main.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: netspeed-x64
+          path: dist/NetSpeedMonitor.exe
+          if-no-files-found: error
+
+  build-x86:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          architecture: "x86"
+      - name: Install x86 dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements_x86.txt
+      - name: Build x86 application
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name NetSpeedMonitor --hidden-import psutil main.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: netspeed-x86
+          path: dist/NetSpeedMonitor.exe
+          if-no-files-found: error
+
+  package-installer:
+    needs: [build-x64, build-x86]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: netspeed-x64
+          path: dist/x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: netspeed-x86
+          path: dist/x86
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build architecture-aware installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path output | Out-Null
+          $iscc = "${env:ProgramFiles(x86)}\\Inno Setup 6\\ISCC.exe"
+          if (!(Test-Path $iscc)) { $iscc = "$env:ProgramFiles\\Inno Setup 6\\ISCC.exe" }
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found." }
+          & $iscc "installer\\NetSpeedMonitor.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed." }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetSpeedMonitor-Windows-Installer-x86-x64
+          path: output/NetSpeedMonitor_Setup.exe
+          if-no-files-found: error
+          retention-days: 30
