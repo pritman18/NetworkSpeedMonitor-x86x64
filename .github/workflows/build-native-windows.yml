@@ -1,0 +1,68 @@
+name: Build Native Windows x86 and x64 Installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - native-cpp
+
+permissions:
+  contents: read
+
+jobs:
+  build-native:
+    name: Build native ${{ matrix.arch }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.arch }}
+      - name: Compile native application
+        shell: cmd
+        run: |
+          if not exist dist\native-${{ matrix.arch }} mkdir dist\native-${{ matrix.arch }}
+          cl /nologo /std:c++17 /O1 /GL /MT /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /Fe:dist\native-${{ matrix.arch }}\NetSpeedMonitor.exe native\main.cpp /link /LTCG /OPT:REF /OPT:ICF /SUBSYSTEM:WINDOWS iphlpapi.lib comctl32.lib shell32.lib advapi32.lib user32.lib gdi32.lib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.arch }}
+          path: dist/native-${{ matrix.arch }}/NetSpeedMonitor.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  package-native-installer:
+    name: Package native installer
+    needs: build-native
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-x64
+          path: dist/native-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-x86
+          path: dist/native-x86
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path output | Out-Null
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found." }
+          & $iscc "installer\NetSpeedMonitor-Native.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed." }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetSpeedMonitor-Native-Windows-Installer-x86-x64
+          path: output/NetSpeedMonitor_Setup.exe
+          if-no-files-found: error
+          retention-days: 30
