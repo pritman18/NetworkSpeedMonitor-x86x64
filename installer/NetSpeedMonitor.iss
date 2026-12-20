@@ -1,5 +1,5 @@
 #define MyAppName "NetSpeed Monitor"
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "1.2.1"
 #define MyAppPublisher "NetSpeed Monitor"
 #define MyAppExeName "NetSpeedMonitor.exe"
 
