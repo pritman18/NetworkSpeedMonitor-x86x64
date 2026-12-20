@@ -1,1 +1,3 @@
-PySide2==5.15.2.1\npsutil==6.1.1\nPyInstaller==6.11.1\n
+PySide2==5.15.2.1
+psutil==6.1.1
+PyInstaller==6.11.1
