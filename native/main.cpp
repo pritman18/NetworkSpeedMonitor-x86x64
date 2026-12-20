@@ -124,34 +124,53 @@ void SetStartup(bool enabled) {
 
 void EnumerateAdapters() {
     g.adapters.clear();
-    PMIB_IF_TABLE2 table = nullptr;
-    if (GetIfTable2(&table) != NO_ERROR || !table) return;
+    DWORD size = 0;
+    GetIfTable(nullptr, &size, FALSE);
+    if (!size) return;
+    std::vector<BYTE> buffer(size);
+    auto table = reinterpret_cast<PMIB_IFTABLE>(buffer.data());
+    if (GetIfTable(table, &size, FALSE) != NO_ERROR) return;
 
-    for (ULONG i = 0; i < table->NumEntries; ++i) {
-        const auto& row = table->Table[i];
-        if (row.Type == IF_TYPE_SOFTWARE_LOOPBACK) continue;
-        std::wstring name = row.Alias[0] ? row.Alias : row.Description;
-        if (name.empty()) name = L"Network adapter";
-        g.adapters.push_back({row.InterfaceIndex, name});
+    for (DWORD i = 0; i < table->dwNumEntries; ++i) {
+        const MIB_IFROW& row = table->table[i];
+        if (row.dwType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
+        wchar_t label[96]{};
+        int chars = MultiByteToWideChar(CP_ACP, 0,
+            reinterpret_cast<const char*>(row.bDescr),
+            static_cast<int>(row.dwDescrLen), nullptr, 0);
+        std::wstring name;
+        if (chars > 0) {
+            name.resize(chars);
+            MultiByteToWideChar(CP_ACP, 0,
+                reinterpret_cast<const char*>(row.bDescr),
+                static_cast<int>(row.dwDescrLen), name.data(), chars);
+        }
+        if (name.empty()) {
+            StringCchPrintfW(label, 96, L"Network adapter %lu", row.dwIndex);
+            name = label;
+        }
+        g.adapters.push_back({row.dwIndex, name});
     }
-    FreeMibTable(table);
     std::sort(g.adapters.begin(), g.adapters.end(),
         [](const Adapter& a, const Adapter& b) { return a.name < b.name; });
 }
 
 void GetCounters(ULONGLONG& received, ULONGLONG& sent) {
     received = sent = 0;
-    PMIB_IF_TABLE2 table = nullptr;
-    if (GetIfTable2(&table) != NO_ERROR || !table) return;
+    DWORD size = 0;
+    GetIfTable(nullptr, &size, FALSE);
+    if (!size) return;
+    std::vector<BYTE> buffer(size);
+    auto table = reinterpret_cast<PMIB_IFTABLE>(buffer.data());
+    if (GetIfTable(table, &size, FALSE) != NO_ERROR) return;
 
-    for (ULONG i = 0; i < table->NumEntries; ++i) {
-        const auto& row = table->Table[i];
-        if (row.Type == IF_TYPE_SOFTWARE_LOOPBACK) continue;
-        if (g.settings.adapterIndex && row.InterfaceIndex != g.settings.adapterIndex) continue;
-        received += row.InOctets;
-        sent += row.OutOctets;
+    for (DWORD i = 0; i < table->dwNumEntries; ++i) {
+        const MIB_IFROW& row = table->table[i];
+        if (row.dwType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
+        if (g.settings.adapterIndex && row.dwIndex != g.settings.adapterIndex) continue;
+        received += row.dwInOctets;
+        sent += row.dwOutOctets;
     }
-    FreeMibTable(table);
 }
 
 std::wstring FormatSpeed(double bytesPerSecond) {
@@ -198,8 +217,10 @@ void UpdateOverlay(HWND hwnd) {
     double elapsed = g.hasPrevious ? (now - g.previousTick) / 1000.0 : 0.0;
     double down = 0, up = 0;
     if (g.hasPrevious && elapsed > 0.001) {
-        down = in >= g.previousIn ? (in - g.previousIn) / elapsed : 0;
-        up = out >= g.previousOut ? (out - g.previousOut) / elapsed : 0;
+        // MIB_IFROW exposes 32-bit octet counters; unsigned subtraction
+        // naturally handles a single counter wrap between samples.
+        down = static_cast<DWORD>(in - g.previousIn) / elapsed;
+        up = static_cast<DWORD>(out - g.previousOut) / elapsed;
     }
     g.previousIn = in;
     g.previousOut = out;
