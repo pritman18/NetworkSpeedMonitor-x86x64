@@ -21,7 +21,7 @@ jobs:
           python -m pip install -r requirements.txt pyinstaller
       - name: Build x64 application
         run: |
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name NetSpeedMonitor --collect-all PySide6 --collect-all shiboken6 --hidden-import psutil main.py
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name NetSpeedMonitor --hidden-import psutil main.py
       - uses: actions/upload-artifact@v4
         with:
           name: netspeed-x64
