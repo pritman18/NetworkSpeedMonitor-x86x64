@@ -249,7 +249,7 @@ void DrawTransparentOverlay(HWND hwnd) {
         BYTE peak = static_cast<BYTE>(std::max({GetRValue(lineColor), GetGValue(lineColor), GetBValue(lineColor)}));
         BYTE coverage = std::max({red, green, blue});
         if (!coverage || !peak) { pixels[i] = 0; continue; }
-        coverage = static_cast<BYTE>(std::min(255, (static_cast<unsigned>(coverage) * 255 + peak / 2) / peak));
+        coverage = static_cast<BYTE>(std::min(255u, (static_cast<unsigned>(coverage) * 255u + peak / 2u) / peak));
         BYTE alpha = static_cast<BYTE>((static_cast<unsigned>(coverage) * globalAlpha + 127) / 255);
         BYTE pb = static_cast<BYTE>((static_cast<unsigned>(blue) * globalAlpha + 127) / 255);
         BYTE pg = static_cast<BYTE>((static_cast<unsigned>(green) * globalAlpha + 127) / 255);
