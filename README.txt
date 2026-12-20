@@ -1,74 +1,81 @@
 NetSpeed Monitor
 ================
 
-A lightweight Windows taskbar-style network speed display built with Python,
-PySide6 and psutil.
+A lightweight, native Windows network-speed monitor. The application is
+written in C++ using the Win32 API and Windows network-interface counters.
+It displays live upload and download speeds in a compact overlay positioned
+over the Windows taskbar.
 
-Requirements
-------------
-- Windows 10 or Windows 11
-- Python 3.10 or newer
-- Internet connection for the first dependency installation
+CURRENT EDITION
+---------------
+This branch builds the native C++ edition. It replaces the earlier Python,
+PySide and PyInstaller packaging approach.
 
-Install
+- Native Win32 C++ application; no Python, Qt, .NET or separate runtime.
+- Builds for both 32-bit (x86) and 64-bit (x64) Windows.
+- Designed for Windows 10 and Windows 11.
+- A single installer selects the correct executable for the Windows
+  architecture.
+
+INSTALL
 -------
-1. Extract the ZIP to a folder.
-2. Double-click install.bat.
-3. When setup finishes, double-click start.bat.
+1. Download NetSpeedMonitor_Setup.exe from the successful GitHub Actions
+   workflow artifact or the project's Releases page (when published).
+2. Run the installer.
+3. Review and accept the license agreement.
+4. Choose the installation destination.
+5. Optionally select a desktop shortcut and/or launch at Windows sign-in.
+6. Complete setup. You can launch NetSpeed Monitor from the Start menu.
+   The installer can also launch it at the end of setup.
 
-Use
+The installer installs the x86 executable on 32-bit Windows and the x64
+executable on 64-bit Windows. Windows 11 is supported in its 64-bit edition.
+No development tools or runtimes are required on the target PC.
+
+USE
 ---
-- The live display appears near the Windows notification area.
-- Right-click the green tray icon to open Settings, show/hide the display, or exit.
+- The live upload/download display appears over the Windows taskbar.
+- Right-click the tray icon to open Settings, hide/show the speed display,
+  or exit the application.
 - Double-click the tray icon to open Settings.
 
-Settings
+SETTINGS
 --------
-- Network adapter: All adapters, Wi-Fi, Ethernet, VPN, etc. (as reported by Windows)
-- Units: KB/s, MB/s, KBit/s, MBit/s
-- Appearance: Dark or Light
-- Opacity: 30% to 100%
-- Refresh interval: 500 ms to 2000 ms
-- Horizontal placement offset: adjust if the display overlaps the notification area.
+- Network adapter: All network adapters or an individual detected adapter.
+- Speed units: KB/s, MB/s, KBit/s or MBit/s.
+- Appearance: Dark or Light.
+- Opacity: 30% to 100%, with a live preview.
+- Refresh interval: 500 ms to 5 seconds.
+- Run when Windows starts.
 
-Notes
+Settings are stored per Windows user under:
+    %APPDATA%\NetSpeedMonitor\settings.ini
+
+NOTES
 -----
-This is a taskbar-style overlay window positioned over the Windows taskbar, not a
-native extension embedded inside Explorer's taskbar. Windows updates, display
-scaling, multiple monitors, or a taskbar moved to another edge may require
-adjusting the placement offset. The app monitors interface byte counters; VPN
-and virtual adapters may also appear in the adapter list.
+The speed display is a native topmost overlay positioned over the Windows
+taskbar; it is not injected into or embedded inside Explorer. Taskbar
+position, display scaling, multiple monitors and Windows updates can affect
+placement. Network speeds depend on the interface counters reported by
+Windows. Virtual and VPN adapters may appear in the adapter list.
 
-To stop the app, right-click its tray icon and choose Exit.
+The installer is currently unsigned, so Windows SmartScreen may show a
+warning. Only install builds from a repository or release you trust.
 
+BUILD FROM SOURCE
+-----------------
+The recommended build is the GitHub Actions workflow:
+    .github/workflows/build-native-windows.yml
 
-Version 1.1 visibility improvements
------------------------------------
-- Uses native Windows extended styles for a topmost, non-activating overlay.
-- Periodically restores the overlay if Windows/Qt hides it unexpectedly.
-- Respects an explicit Hide action from the tray menu.
-- Settings and tray actions restore the display.
+Push to the native-cpp branch or manually run the workflow from the Actions
+tab. It compiles native x86 and x64 executables with MSVC, then packages
+them into:
+    NetSpeedMonitor_Setup.exe
 
+The build uses Visual Studio C++ tools and Inno Setup. Python is used only
+by the CI workflow to generate the multi-resolution application icon; it is
+not part of the installed application.
 
-Build a standalone Windows EXE
-------------------------------
-Run build_exe.bat on a Windows PC with Python 3.10+ installed.
-PyInstaller will install automatically and create:
-
-    dist\NetSpeedMonitor.exe
-
-The EXE is built in windowed mode (no console window). It includes the
-application's Python dependencies, so Python does not need to be installed
-on the target PC.
-
-If the release EXE does not start or you need diagnostic output, run
-build_debug_exe.bat. It creates a console-enabled diagnostic EXE:
-
-    dist\NetSpeedMonitor_Debug.exe
-
-Important:
-- Build the EXE on Windows; PyInstaller does not cross-compile Windows EXEs
-  from Linux.
-- The first build requires an internet connection to install PyInstaller.
-- Windows Defender or SmartScreen may show an unsigned-app warning because
-  this is a locally built, unsigned application.
+To stop the application, right-click its tray icon and choose Exit.
+To remove it, use Windows Settings > Apps > Installed apps (or Apps &
+features on some Windows 10 versions) and uninstall NetSpeed Monitor.
