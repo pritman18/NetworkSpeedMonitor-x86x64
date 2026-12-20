@@ -1,6 +1,9 @@
 #define UNICODE
 #define _UNICODE
 #define WIN32_LEAN_AND_MEAN
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0601
+#endif
 #define NOMINMAX
 #include <windows.h>
 #include <shellapi.h>
@@ -184,7 +187,7 @@ void PositionOverlay(HWND hwnd) {
         x = taskbar.left + ((taskbar.right - taskbar.left) - width) / 2;
         y = taskbar.top + 70;
     }
-    SetWindowPos(hwnd, HWND_TOPMOST, std::max(work.left, x), std::max(work.top, y),
+    SetWindowPos(hwnd, HWND_TOPMOST, std::max(static_cast<int>(work.left), x), std::max(static_cast<int>(work.top), y),
         0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
