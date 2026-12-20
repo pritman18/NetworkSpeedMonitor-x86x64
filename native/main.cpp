@@ -30,8 +30,10 @@ constexpr UINT_PTR kTimerId = 1;
 constexpr UINT kMenuSettings = 1001;
 constexpr UINT kMenuHide = 1002;
 constexpr UINT kMenuExit = 1003;
-constexpr int kSettingsWidth = 440;
-constexpr int kSettingsHeight = 360;
+constexpr int kSettingsWidth = 460;
+constexpr int kSettingsHeight = 380;
+constexpr int kOverlayWidth = 180;
+constexpr int kOverlayHeight = 38;
 
 struct Adapter {
     NET_IFINDEX index{};
@@ -185,6 +187,13 @@ std::wstring FormatSpeed(double bytesPerSecond) {
     return text;
 }
 
+void ApplyOverlayOpacity(int opacity) {
+    if (!g.window) return;
+    const int bounded = std::clamp(opacity, 30, 100);
+    const BYTE alpha = static_cast<BYTE>((255 * bounded + 50) / 100);
+    SetLayeredWindowAttributes(g.window, 0, alpha, LWA_ALPHA);
+}
+
 void PositionOverlay(HWND hwnd) {
     RECT work{};
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
@@ -192,17 +201,15 @@ void PositionOverlay(HWND hwnd) {
     HWND task = FindWindowW(L"Shell_TrayWnd", nullptr);
     if (task) GetWindowRect(task, &taskbar);
 
-    RECT r{};
-    GetWindowRect(hwnd, &r);
-    int width = r.right - r.left;
-    int height = r.bottom - r.top;
+    const int width = kOverlayWidth;
+    const int height = kOverlayHeight;
     int x = work.right - width - 300;
     int y = work.bottom - height;
 
     if (task && taskbar.bottom - taskbar.top <= 100 &&
         taskbar.right - taskbar.left > taskbar.bottom - taskbar.top) {
         x = taskbar.right - width - 300;
-        y = taskbar.top + ((taskbar.bottom - taskbar.top) - height) / 2;
+        y = taskbar.top + std::max(0, ((taskbar.bottom - taskbar.top) - height) / 2);
     } else if (task) {
         x = taskbar.left + ((taskbar.right - taskbar.left) - width) / 2;
         y = taskbar.top + 70;
@@ -316,7 +323,7 @@ LRESULT CALLBACK SettingsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SendMessageW(opacity, TBM_SETPOS, TRUE, g.settings.opacity);
         wchar_t pct[16]{};
         StringCchPrintfW(pct, 16, L"%d%%", g.settings.opacity);
-        HWND pctLabel = AddControl(hwnd, L"STATIC", pct, 0, 365, 153, 48, 24, ID_OPACITY_TEXT);
+        HWND pctLabel = AddControl(hwnd, L"STATIC", pct, 0, 365, 153, 55, 24, ID_OPACITY_TEXT);
         SendMessageW(pctLabel, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
 
         label(L"Refresh interval:", 202);
@@ -330,9 +337,9 @@ LRESULT CALLBACK SettingsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SendMessageW(startup, BM_SETCHECK, g.settings.startWithWindows ? BST_CHECKED : BST_UNCHECKED, 0);
 
         HWND save = AddControl(hwnd, L"BUTTON", L"Save",
-            BS_DEFPUSHBUTTON, 250, 298, 75, 28, ID_SAVE);
+            BS_DEFPUSHBUTTON, 240, 310, 90, 32, ID_SAVE);
         HWND cancel = AddControl(hwnd, L"BUTTON", L"Cancel",
-            BS_PUSHBUTTON, 335, 298, 75, 28, ID_CANCEL);
+            BS_PUSHBUTTON, 340, 310, 90, 32, ID_CANCEL);
         SendMessageW(save, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
         SendMessageW(cancel, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
         return 0;
@@ -344,6 +351,7 @@ LRESULT CALLBACK SettingsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             wchar_t pct[16]{};
             StringCchPrintfW(pct, 16, L"%d%%", value);
             SetWindowTextW(GetDlgItem(hwnd, ID_OPACITY_TEXT), pct);
+            ApplyOverlayOpacity(value); // Preview immediately; Cancel restores the saved value.
         }
         return 0;
     }
@@ -367,18 +375,24 @@ LRESULT CALLBACK SettingsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SetStartup(g.settings.startWithWindows);
             g.hasPrevious = false;
             SetTimer(g.window, kTimerId, g.settings.refreshMs, nullptr);
-            SetLayeredWindowAttributes(g.window, 0, static_cast<BYTE>(255 * g.settings.opacity / 100), LWA_ALPHA);
+            ApplyOverlayOpacity(g.settings.opacity);
             InvalidateRect(g.window, nullptr, TRUE);
             PositionOverlay(g.window);
             DestroyWindow(hwnd);
             return 0;
         }
-        if (LOWORD(wp) == ID_CANCEL) { DestroyWindow(hwnd); return 0; }
+        if (LOWORD(wp) == ID_CANCEL) {
+            ApplyOverlayOpacity(g.settings.opacity);
+            DestroyWindow(hwnd);
+            return 0;
+        }
         break;
     case WM_CLOSE:
+        ApplyOverlayOpacity(g.settings.opacity);
         DestroyWindow(hwnd);
         return 0;
     case WM_DESTROY:
+        ApplyOverlayOpacity(g.settings.opacity);
         g.settingsWindow = nullptr;
         if (g.window) EnableWindow(g.window, TRUE);
         return 0;
@@ -428,30 +442,36 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         StringCchCopyW(g.tray.szTip, ARRAYSIZE(g.tray.szTip), L"NetSpeed Monitor");
         Shell_NotifyIconW(NIM_ADD, &g.tray);
         SetTimer(hwnd, kTimerId, g.settings.refreshMs, nullptr);
-        SetLayeredWindowAttributes(hwnd, 0, static_cast<BYTE>(255 * g.settings.opacity / 100), LWA_ALPHA);
+        ApplyOverlayOpacity(g.settings.opacity);
         PositionOverlay(hwnd);
         if (g.settings.hidden) ShowWindow(hwnd, SW_HIDE);
         return 0;
     case WM_TIMER:
-        if (wp == kTimerId) UpdateOverlay(hwnd);
+        if (wp == kTimerId) {
+            // The taskbar can reclaim the topmost slot after it is clicked; restore
+            // the overlay without activating it so it remains visible above the bar.
+            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            UpdateOverlay(hwnd);
+        }
         return 0;
     case WM_PAINT: {
         PAINTSTRUCT ps{};
         HDC dc = BeginPaint(hwnd, &ps);
         RECT rc{};
         GetClientRect(hwnd, &rc);
-        COLORREF bg = g.settings.theme == 1 ? RGB(245,247,250) : RGB(24,27,32);
+        COLORREF bg = g.settings.theme == 1 ? RGB(245,247,250) : RGB(32,38,42);
         COLORREF fg = g.settings.theme == 1 ? RGB(32,36,42) : RGB(241,243,245);
         HBRUSH brush = CreateSolidBrush(bg);
         FillRect(dc, &rc, brush);
         DeleteObject(brush);
         SetBkMode(dc, TRANSPARENT);
-        HFONT font = CreateFontW(16, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+        HFONT font = CreateFontW(15, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
             CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
         HFONT old = static_cast<HFONT>(SelectObject(dc, font));
-        DrawTextLine(dc, g.upText, 9, 3, g.settings.theme == 1 ? RGB(20,136,91) : RGB(101,214,166));
-        DrawTextLine(dc, g.downText, 9, 23, fg);
+        DrawTextLine(dc, g.upText, 9, 1, g.settings.theme == 1 ? RGB(20,136,91) : RGB(101,214,166));
+        DrawTextLine(dc, g.downText, 9, 19, fg);
         SelectObject(dc, old);
         DeleteObject(font);
         EndPaint(hwnd, &ps);
@@ -502,7 +522,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
 
     HWND hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST |
         WS_EX_LAYERED | WS_EX_NOACTIVATE,
-        kClassName, kAppName, WS_POPUP, 0, 0, 170, 46,
+        kClassName, kAppName, WS_POPUP, 0, 0, kOverlayWidth, kOverlayHeight,
         nullptr, nullptr, instance, nullptr);
     if (!hwnd) return 1;
     ShowWindow(hwnd, SW_SHOWNOACTIVATE);
