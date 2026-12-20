@@ -8,6 +8,8 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <commctrl.h>
+#include <commdlg.h>
+#include <cstring>
 #include <iphlpapi.h>
 #include <netioapi.h>
 #include <strsafe.h>
@@ -18,6 +20,7 @@
 
 #pragma comment(lib, "iphlpapi.lib")
 #pragma comment(lib, "comctl32.lib")
+#pragma comment(lib, "comdlg32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "advapi32.lib")
 
@@ -30,8 +33,8 @@ constexpr UINT_PTR kTimerId = 1;
 constexpr UINT kMenuSettings = 1001;
 constexpr UINT kMenuHide = 1002;
 constexpr UINT kMenuExit = 1003;
-constexpr int kSettingsWidth = 460;
-constexpr int kSettingsHeight = 380;
+constexpr int kSettingsWidth = 480;
+constexpr int kSettingsHeight = 470;
 constexpr int kOverlayWidth = 180;
 constexpr int kOverlayHeight = 38;
 
@@ -43,8 +46,11 @@ struct Adapter {
 struct Settings {
     NET_IFINDEX adapterIndex{}; // 0 means all adapters
     int unit{3};                // 0 KB/s, 1 MB/s, 2 KBit/s, 3 MBit/s
-    int theme{0};               // 0 dark, 1 light
-    int opacity{92};
+    int theme{2};               // 0 dark, 1 light, 2 transparent text
+    int opacity{100};
+    int fontSize{10};
+    COLORREF uploadColor{RGB(101, 214, 166)};
+    COLORREF downloadColor{RGB(245, 247, 250)};
     int refreshMs{1000};
     bool startWithWindows{false};
     bool hidden{false};
@@ -83,8 +89,11 @@ void LoadSettings() {
     g.settingsPath = GetSettingsPath();
     g.settings.adapterIndex = static_cast<NET_IFINDEX>(ReadInt(L"AdapterIndex", 0));
     g.settings.unit = std::clamp(ReadInt(L"Unit", 3), 0, 3);
-    g.settings.theme = std::clamp(ReadInt(L"Theme", 0), 0, 1);
-    g.settings.opacity = std::clamp(ReadInt(L"Opacity", 92), 30, 100);
+    g.settings.theme = std::clamp(ReadInt(L"Theme", 2), 0, 2);
+    g.settings.opacity = std::clamp(ReadInt(L"Opacity", 100), 0, 100);
+    g.settings.fontSize = std::clamp(ReadInt(L"FontSize", 10), 8, 14);
+    g.settings.uploadColor = static_cast<COLORREF>(ReadInt(L"UploadColor", static_cast<int>(RGB(101,214,166))));
+    g.settings.downloadColor = static_cast<COLORREF>(ReadInt(L"DownloadColor", static_cast<int>(RGB(245,247,250))));
     g.settings.refreshMs = std::clamp(ReadInt(L"RefreshMs", 1000), 500, 5000);
     g.settings.startWithWindows = ReadInt(L"Startup", 0) != 0;
     g.settings.hidden = ReadInt(L"Hidden", 0) != 0;
@@ -101,6 +110,9 @@ void SaveSettings() {
     SaveInt(L"Unit", g.settings.unit);
     SaveInt(L"Theme", g.settings.theme);
     SaveInt(L"Opacity", g.settings.opacity);
+    SaveInt(L"FontSize", g.settings.fontSize);
+    SaveInt(L"UploadColor", static_cast<int>(g.settings.uploadColor));
+    SaveInt(L"DownloadColor", static_cast<int>(g.settings.downloadColor));
     SaveInt(L"RefreshMs", g.settings.refreshMs);
     SaveInt(L"Startup", g.settings.startWithWindows ? 1 : 0);
     SaveInt(L"Hidden", g.settings.hidden ? 1 : 0);
@@ -189,9 +201,66 @@ std::wstring FormatSpeed(double bytesPerSecond) {
 
 void ApplyOverlayOpacity(int opacity) {
     if (!g.window) return;
-    const int bounded = std::clamp(opacity, 30, 100);
+    const int bounded = std::clamp(opacity, 0, 100);
     const BYTE alpha = static_cast<BYTE>((255 * bounded + 50) / 100);
-    SetLayeredWindowAttributes(g.window, 0, alpha, LWA_ALPHA);
+    if (g.settings.theme != 2) SetLayeredWindowAttributes(g.window, 0, alpha, LWA_ALPHA);
+    else InvalidateRect(g.window, nullptr, TRUE);
+}
+
+void DrawTransparentOverlay(HWND hwnd) {
+    RECT rc{};
+    GetClientRect(hwnd, &rc);
+    const int width = rc.right - rc.left, height = rc.bottom - rc.top;
+    if (width <= 0 || height <= 0) return;
+    HDC screen = GetDC(nullptr), memory = CreateCompatibleDC(screen);
+    BITMAPINFO bmi{};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = width; bmi.bmiHeader.biHeight = -height;
+    bmi.bmiHeader.biPlanes = 1; bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr;
+    HBITMAP bitmap = CreateDIBSection(screen, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!bitmap || !bits) {
+        if (bitmap) DeleteObject(bitmap);
+        DeleteDC(memory); ReleaseDC(nullptr, screen); return;
+    }
+    HGDIOBJ oldBitmap = SelectObject(memory, bitmap);
+    std::memset(bits, 0, static_cast<size_t>(width) * height * 4);
+    SetBkMode(memory, TRANSPARENT);
+    HFONT font = CreateFontW(-g.settings.fontSize, 0, 0, 0, FW_SEMIBOLD,
+        FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+        CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+    HGDIOBJ oldFont = SelectObject(memory, font);
+    SetTextColor(memory, g.settings.uploadColor);
+    TextOutW(memory, 2, 1, g.upText.c_str(), static_cast<int>(g.upText.size()));
+    SetTextColor(memory, g.settings.downloadColor);
+    TextOutW(memory, 2, 18, g.downText.c_str(), static_cast<int>(g.downText.size()));
+    SelectObject(memory, oldFont); DeleteObject(font);
+
+    auto* pixels = static_cast<DWORD*>(bits);
+    const BYTE globalAlpha = static_cast<BYTE>((255 * std::clamp(g.settings.opacity, 0, 100) + 50) / 100);
+    const size_t count = static_cast<size_t>(width) * height;
+    for (size_t i = 0; i < count; ++i) {
+        BYTE blue = static_cast<BYTE>(pixels[i] & 0xFF);
+        BYTE green = static_cast<BYTE>((pixels[i] >> 8) & 0xFF);
+        BYTE red = static_cast<BYTE>((pixels[i] >> 16) & 0xFF);
+        const int y = static_cast<int>(i / static_cast<size_t>(width));
+        COLORREF lineColor = y < 18 ? g.settings.uploadColor : g.settings.downloadColor;
+        BYTE peak = static_cast<BYTE>(std::max({GetRValue(lineColor), GetGValue(lineColor), GetBValue(lineColor)}));
+        BYTE coverage = std::max({red, green, blue});
+        if (!coverage || !peak) { pixels[i] = 0; continue; }
+        coverage = static_cast<BYTE>(std::min(255, (static_cast<unsigned>(coverage) * 255 + peak / 2) / peak));
+        BYTE alpha = static_cast<BYTE>((static_cast<unsigned>(coverage) * globalAlpha + 127) / 255);
+        BYTE pb = static_cast<BYTE>((static_cast<unsigned>(blue) * globalAlpha + 127) / 255);
+        BYTE pg = static_cast<BYTE>((static_cast<unsigned>(green) * globalAlpha + 127) / 255);
+        BYTE pr = static_cast<BYTE>((static_cast<unsigned>(red) * globalAlpha + 127) / 255);
+        pixels[i] = (static_cast<DWORD>(alpha) << 24) | (static_cast<DWORD>(pr) << 16) |
+            (static_cast<DWORD>(pg) << 8) | pb;
+    }
+    POINT src{0,0}; SIZE size{width,height};
+    BLENDFUNCTION blend{AC_SRC_OVER,0,255,AC_SRC_ALPHA};
+    UpdateLayeredWindow(hwnd, screen, nullptr, &size, memory, &src, 0, &blend, ULW_ALPHA);
+    SelectObject(memory, oldBitmap); DeleteObject(bitmap); DeleteDC(memory); ReleaseDC(nullptr, screen);
 }
 
 void PositionOverlay(HWND hwnd) {
@@ -272,7 +341,7 @@ void ShowTrayMenu(HWND hwnd) {
 
 enum ControlId {
     ID_ADAPTER = 2001, ID_UNIT, ID_THEME, ID_OPACITY, ID_OPACITY_TEXT,
-    ID_REFRESH, ID_STARTUP, ID_SAVE, ID_CANCEL
+    ID_REFRESH, ID_STARTUP, ID_SAVE, ID_CANCEL, ID_FONT_SIZE, ID_UPLOAD_COLOR, ID_DOWNLOAD_COLOR
 };
 
 HWND AddControl(HWND parent, const wchar_t* cls, const wchar_t* text,
@@ -315,7 +384,7 @@ LRESULT CALLBACK SettingsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         label(L"Appearance:", 112);
         HWND theme = AddControl(hwnd, WC_COMBOBOXW, L"", CBS_DROPDOWNLIST,
             190, 108, 220, 100, ID_THEME);
-        FillCombo(theme, {{L"Dark",0},{L"Light",1}}, g.settings.theme);
+        FillCombo(theme, {{L"Transparent text (recommended)",2},{L"Dark background",0},{L"Light background",1}}, g.settings.theme);
 
         label(L"Opacity:", 156);
         HWND opacity = AddControl(hwnd, TRACKBAR_CLASSW, L"", TBS_AUTOTICKS,
@@ -327,22 +396,31 @@ LRESULT CALLBACK SettingsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         HWND pctLabel = AddControl(hwnd, L"STATIC", pct, 0, 365, 153, 55, 24, ID_OPACITY_TEXT);
         SendMessageW(pctLabel, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
 
-        label(L"Refresh interval:", 202);
+        label(L"Font size:", 202);
+        HWND fontSize = AddControl(hwnd, WC_COMBOBOXW, L"", CBS_DROPDOWNLIST, 190, 198, 220, 130, ID_FONT_SIZE);
+        FillCombo(fontSize, {{L"8 px",8},{L"9 px",9},{L"10 px",10},{L"11 px",11},{L"12 px",12},{L"14 px",14}}, g.settings.fontSize);
+        label(L"Upload text:", 246);
+        HWND uploadColor = AddControl(hwnd, L"BUTTON", L"Choose color...", BS_PUSHBUTTON, 190, 242, 110, 28, ID_UPLOAD_COLOR);
+        label(L"Download text:", 282);
+        HWND downloadColor = AddControl(hwnd, L"BUTTON", L"Choose color...", BS_PUSHBUTTON, 190, 278, 110, 28, ID_DOWNLOAD_COLOR);
+        label(L"Refresh interval:", 322);
         HWND refresh = AddControl(hwnd, WC_COMBOBOXW, L"", CBS_DROPDOWNLIST,
-            190, 198, 220, 150, ID_REFRESH);
+            190, 318, 220, 150, ID_REFRESH);
         FillCombo(refresh, {{L"500 ms",500},{L"750 ms",750},{L"1 second",1000},
             {L"1.5 seconds",1500},{L"2 seconds",2000},{L"5 seconds",5000}}, g.settings.refreshMs);
 
         HWND startup = AddControl(hwnd, L"BUTTON", L"Run when Windows starts",
-            BS_AUTOCHECKBOX, 22, 250, 250, 24, ID_STARTUP);
+            BS_AUTOCHECKBOX, 22, 360, 250, 24, ID_STARTUP);
         SendMessageW(startup, BM_SETCHECK, g.settings.startWithWindows ? BST_CHECKED : BST_UNCHECKED, 0);
 
         HWND save = AddControl(hwnd, L"BUTTON", L"Save",
-            BS_DEFPUSHBUTTON, 240, 310, 90, 32, ID_SAVE);
+            BS_DEFPUSHBUTTON, 270, 400, 90, 32, ID_SAVE);
         HWND cancel = AddControl(hwnd, L"BUTTON", L"Cancel",
-            BS_PUSHBUTTON, 340, 310, 90, 32, ID_CANCEL);
+            BS_PUSHBUTTON, 370, 400, 90, 32, ID_CANCEL);
         SendMessageW(save, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
         SendMessageW(cancel, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+        SendMessageW(uploadColor, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+        SendMessageW(downloadColor, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
         return 0;
     }
     case WM_HSCROLL: {
@@ -357,11 +435,26 @@ LRESULT CALLBACK SettingsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_COMMAND:
+        if (LOWORD(wp) == ID_UPLOAD_COLOR || LOWORD(wp) == ID_DOWNLOAD_COLOR) {
+            static COLORREF customColors[16]{};
+            CHOOSECOLORW choose{};
+            choose.lStructSize = sizeof(choose); choose.hwndOwner = hwnd;
+            choose.lpCustColors = customColors;
+            choose.rgbResult = LOWORD(wp) == ID_UPLOAD_COLOR ? g.settings.uploadColor : g.settings.downloadColor;
+            choose.Flags = CC_FULLOPEN | CC_RGBINIT;
+            if (ChooseColorW(&choose)) {
+                if (LOWORD(wp) == ID_UPLOAD_COLOR) g.settings.uploadColor = choose.rgbResult;
+                else g.settings.downloadColor = choose.rgbResult;
+                InvalidateRect(g.window, nullptr, TRUE);
+            }
+            return 0;
+        }
         if (LOWORD(wp) == ID_SAVE) {
             HWND adapter = GetDlgItem(hwnd, ID_ADAPTER);
             HWND unit = GetDlgItem(hwnd, ID_UNIT);
             HWND theme = GetDlgItem(hwnd, ID_THEME);
             HWND refresh = GetDlgItem(hwnd, ID_REFRESH);
+            HWND fontSize = GetDlgItem(hwnd, ID_FONT_SIZE);
             g.settings.adapterIndex = static_cast<NET_IFINDEX>(SendMessageW(adapter,
                 CB_GETITEMDATA, SendMessageW(adapter, CB_GETCURSEL, 0, 0), 0));
             g.settings.unit = static_cast<int>(SendMessageW(unit,
@@ -370,10 +463,15 @@ LRESULT CALLBACK SettingsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 CB_GETITEMDATA, SendMessageW(theme, CB_GETCURSEL, 0, 0), 0));
             g.settings.refreshMs = static_cast<int>(SendMessageW(refresh,
                 CB_GETITEMDATA, SendMessageW(refresh, CB_GETCURSEL, 0, 0), 0));
+            g.settings.fontSize = static_cast<int>(SendMessageW(fontSize,
+                CB_GETITEMDATA, SendMessageW(fontSize, CB_GETCURSEL, 0, 0), 0));
             g.settings.opacity = static_cast<int>(SendMessageW(GetDlgItem(hwnd, ID_OPACITY), TBM_GETPOS, 0, 0));
             g.settings.startWithWindows = SendMessageW(GetDlgItem(hwnd, ID_STARTUP), BM_GETCHECK, 0, 0) == BST_CHECKED;
             SaveSettings();
             SetStartup(g.settings.startWithWindows);
+            LONG_PTR exStyle = GetWindowLongPtrW(g.window, GWL_EXSTYLE);
+            SetWindowLongPtrW(g.window, GWL_EXSTYLE, exStyle & ~WS_EX_LAYERED);
+            SetWindowLongPtrW(g.window, GWL_EXSTYLE, exStyle | WS_EX_LAYERED);
             g.hasPrevious = false;
             SetTimer(g.window, kTimerId, g.settings.refreshMs, nullptr);
             ApplyOverlayOpacity(g.settings.opacity);
@@ -447,6 +545,8 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         PositionOverlay(hwnd);
         if (g.settings.hidden) ShowWindow(hwnd, SW_HIDE);
         return 0;
+    case WM_ERASEBKGND:
+        return 1;
     case WM_TIMER:
         if (wp == kTimerId) {
             // The taskbar can reclaim the topmost slot after it is clicked; restore
@@ -459,6 +559,11 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_PAINT: {
         PAINTSTRUCT ps{};
         HDC dc = BeginPaint(hwnd, &ps);
+        if (g.settings.theme == 2) {
+            EndPaint(hwnd, &ps);
+            DrawTransparentOverlay(hwnd);
+            return 0;
+        }
         RECT rc{};
         GetClientRect(hwnd, &rc);
         COLORREF bg = g.settings.theme == 1 ? RGB(245,247,250) : RGB(32,38,42);
