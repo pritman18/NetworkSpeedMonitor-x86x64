@@ -1,0 +1,48 @@
+NETSPEED MONITOR
+END USER LICENSE AGREEMENT
+Version 1.0
+
+Please read this agreement before installing or using NetSpeed Monitor.
+By selecting "I agree" in the installer and continuing, you accept these terms.
+If you do not agree, select "I do not agree" and cancel installation.
+
+1. LICENSE
+You may install and use NetSpeed Monitor on Windows devices that you own or
+are authorised to use. You may make reasonable backup copies of the installer.
+
+2. PERMITTED USE
+You may use the software for personal or business network-throughput
+monitoring. You may not use it to violate applicable law or another person's
+rights.
+
+3. OWNERSHIP
+The software and its original components remain the property of their
+respective copyright holders. This agreement does not transfer ownership to
+you. Third-party components remain subject to their own licenses.
+
+4. NO WARRANTY
+The software is provided "as is" and "as available", without warranties of
+any kind, to the extent permitted by applicable law. We do not guarantee that
+the software will be uninterrupted, error-free, or compatible with every
+hardware or Windows configuration.
+
+5. LIMITATION OF LIABILITY
+To the extent permitted by applicable law, the software authors and
+contributors are not liable for indirect, incidental, special, or
+consequential damages, or loss of data, arising from use of the software.
+Nothing in this agreement excludes liability that cannot legally be excluded.
+
+6. UPDATES
+Future versions may change features, requirements, or these terms. The terms
+provided with a later version apply to that version when you install or use it.
+
+7. TERMINATION
+You may stop using the software at any time by uninstalling it. Your right to
+use the software ends if you materially breach this agreement.
+
+8. CONTACT
+For software support or questions, please use the project's GitHub repository:
+https://github.com/pritman18/NetworkSpeedMonitor-x86x64
+
+By choosing "I agree", you confirm that you have read and accepted this
+End User License Agreement.
