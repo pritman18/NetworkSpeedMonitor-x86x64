@@ -43,8 +43,10 @@ SETTINGS
 --------
 - Network adapter: All network adapters or an individual detected adapter.
 - Speed units: KB/s, MB/s, KBit/s or MBit/s.
-- Appearance: Dark or Light.
-- Opacity: 30% to 100%, with a live preview.
+- Appearance: Transparent text (default), Dark background or Light background.
+- Separate upload and download text colors, selected with the Windows color picker.
+- Adjustable text size (8–14 px).
+- Text/background opacity: 0% to 100%, with live preview.
 - Refresh interval: 500 ms to 5 seconds.
 - Run when Windows starts.
 
