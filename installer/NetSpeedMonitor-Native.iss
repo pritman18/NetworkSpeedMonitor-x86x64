@@ -22,6 +22,7 @@ OutputBaseFilename=NetSpeedMonitor_Setup
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\\assets\\NetSpeedMonitor.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 SetupLogging=yes
 CloseApplications=yes
